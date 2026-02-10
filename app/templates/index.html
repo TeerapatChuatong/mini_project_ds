@@ -168,6 +168,13 @@
     <h3 class="section-title">เงินเดือน + อัตราส่วน</h3>
 
     <div class="formgrid">
+      <div class="field" style="grid-column: 1 / -1;">
+        <label style="display:flex;align-items:center;gap:8px;justify-content:flex-start;">
+          <input type="checkbox" id="manual_derived" />
+          ปรับค่า ratio/density เอง (Advanced)
+        </label>
+        <div class="muted tiny">ปิดไว้ (ค่าเริ่มต้น) ระบบจะคำนวณอัตโนมัติจาก requirements_count / responsibilities_count และค่าสกิล</div>
+      </div>
       <div class="field">
         <label>เงินเดือนขั้นต่ำ (บาท/เดือน)</label>
         <input id="salary_min" type="number" min="0" step="1000" value="0">

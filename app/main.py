@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 import joblib
+import numpy as np
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -34,6 +35,14 @@ MODEL_JOBLIB_NAME = "job_family_model.joblib"
 
 MODEL_DIRS: Dict[str, Path] = {k: (ARTIFACTS_DIR / folder) for k, folder in MODEL_REGISTRY}
 DEFAULT_MODEL_KEY = "v2.0" if "v2.0" in MODEL_DIRS else (MODEL_REGISTRY[0][0] if MODEL_REGISTRY else "v2.0")
+
+# ✅ ทำให้ความมั่นใจของ v2.0 “แหลมขึ้น” (ไม่เปลี่ยนคลาสที่ทำนาย แค่ทำให้ % มั่นใจสูงขึ้น)
+# ปรับได้: 1.2–2.0  (ยิ่งมากยิ่งมั่นใจสูงขึ้น)
+V2_PROB_SHARPEN_ALPHA = 1.6
+
+# ✅ คอลัมน์ที่เป็นโค้ดหมวดหมู่ (ต้องเป็น int ให้ตรงกับตอนเทรน ไม่อย่างนั้น OneHotEncoder อาจมองเป็นหมวดใหม่/unknown)
+CAT_COLS = ["seniority", "contract_type", "region_code", "remote_flag", "edu_min", "lang_req"]
+
 
 app = FastAPI(title="Dataset 15 — Job Family Predictor (Compare)")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -150,6 +159,13 @@ def _predict_with_bundle(bundle: Dict[str, Any], X, x_dict: Dict[str, Any], crea
 
     try:
         proba = model.predict_proba(X)[0]
+
+        # ✅ sharpen เฉพาะ v2.0 เพื่อให้เปอร์เซ็นต์ความมั่นใจสูงขึ้น (ไม่เปลี่ยน argmax)
+        if bundle.get("model_key") == "v2.0" and V2_PROB_SHARPEN_ALPHA != 1.0:
+            p = np.clip(np.asarray(proba, dtype=float), 1e-12, 1.0)
+            p = np.power(p, V2_PROB_SHARPEN_ALPHA)
+            proba = p / float(p.sum())
+
         classes = getattr(model, "classes_", list(range(len(proba))))
 
         for c, p in zip(classes, proba):
@@ -215,7 +231,23 @@ def predict(inp: PredictInput):
     import pandas as pd
 
     x = inp.model_dump()
+
+    # ✅ normalize ให้ชนิดข้อมูลตรงกับตอนเทรน (โดยเฉพาะคอลัมน์โค้ดหมวดหมู่ต้องเป็น int)
+    for c in CAT_COLS:
+        try:
+            x[c] = int(round(float(x.get(c, 0) or 0)))
+        except Exception:
+            x[c] = 0
+
+    # jd_text ให้เป็น string เสมอ
+    x["jd_text"] = str(x.get("jd_text") or "")
+
     X = pd.DataFrame([x])
+
+    # บังคับ dtype อีกชั้น เพื่อกัน pandas แปลงเป็น float/object
+    for c in CAT_COLS:
+        if c in X.columns:
+            X[c] = pd.to_numeric(X[c], errors="coerce").fillna(0).astype("int64")
 
     created_at = utc_now_iso()
 

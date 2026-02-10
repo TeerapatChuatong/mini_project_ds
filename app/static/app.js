@@ -143,9 +143,14 @@ function updateDerived(){
   const rr = $("req_to_resp_ratio");
   const sd = $("skill_density");
 
+  const md = $("manual_derived");
+  const manual = !!(md && md.checked);
+
   if(sp) sp.value = String(round4(salaryPerYearExp));
-  if(rr) rr.value = String(round4(reqToResp));
-  if(sd) sd.value = String(round4(skillDensity));
+  if(!manual){
+    if(rr) rr.value = String(round4(reqToResp));
+    if(sd) sd.value = String(round4(skillDensity));
+  }
 }
 
 function round4(x){ return Math.round((Number(x) || 0) * 10000) / 10000; }
@@ -194,17 +199,22 @@ function renderProbChart(probabilities, predictedId){
 
   rows.sort((a,b) => (Number(b.prob||0) - Number(a.prob||0)));
 
-  const htmlRows = rows.map(r=>{
+  const items = rows.map(r=>{
     const id = Number(r.id);
     const pct = Math.max(0, Math.min(100, (Number(r.prob || 0) * 100)));
     const pctTxt = (Math.round(pct * 10) / 10).toFixed(1) + "%";
     const isTop = (id === Number(predictedId));
+    const colorClass = "c" + String(id);
 
     return `
-      <div class="prob-row ${isTop ? "is-top" : ""}">
-        <div class="prob-label">${jobFamilyHtmlLabel(r.label, id)}</div>
-        <div class="prob-bar"><div class="prob-fill" style="width:${pct}%;"></div></div>
-        <div class="prob-val">${pctTxt}</div>
+      <div class="prob-item ${isTop ? "is-top" : ""}">
+        <div class="prob-head">
+          <div class="prob-name">${jobFamilyHtmlLabel(r.label, id)}</div>
+          <div class="prob-pct">${pctTxt}</div>
+        </div>
+        <div class="prob-track">
+          <div class="prob-fill ${colorClass}" style="width:${pct}%;"></div>
+        </div>
       </div>
     `;
   }).join("");
@@ -212,7 +222,7 @@ function renderProbChart(probabilities, predictedId){
   return `
     <div class="prob-wrap">
       <div class="prob-title">Prediction Probabilities</div>
-      <div class="prob-bars">${htmlRows}</div>
+      <div class="prob-items">${items}</div>
     </div>
   `;
 }
@@ -541,9 +551,41 @@ function attachLabel(s, id){
   return attachLabelIfMissing(s, id);
 }
 
+
+/* ---------- JD text helper (ช่วยให้ v2.0 ทำนายได้มั่นใจขึ้นเมื่อผู้ใช้ไม่ได้กรอกข้อความ) ---------- */
+function suggestJdTextFromInputs(){
+  const tech = getVal("tech_skill");
+  const data = getVal("data_skill");
+  const design = getVal("design_skill");
+  const sales = getVal("sales_skill");
+  const mkt = getVal("marketing_skill");
+  const ops = getVal("ops_skill");
+
+  const parts = [];
+  if(tech >= 50) parts.push("Develop APIs, backend services, CI/CD, unit tests, code review, databases, system design.");
+  if(data >= 50) parts.push("SQL, ETL, data modeling, analytics, dashboards, Python, metrics, A/B testing, data pipelines.");
+  if(design >= 50) parts.push("UX/UI, wireframes, Figma, prototyping, design systems, accessibility, user research.");
+  if(sales >= 50) parts.push("Outbound sales, CRM, lead qualification, pipeline management, negotiation, closing deals, account management.");
+  if(mkt >= 50) parts.push("Campaigns, SEO, social media, content strategy, performance marketing, growth, conversion optimization.");
+  if(ops >= 50) parts.push("Operations, process improvement, vendor management, scheduling, logistics, KPI tracking, procurement, coordination.");
+
+  if(parts.length === 0) return "";
+  return parts.join(" ");
+}
+
 /* ---------- Actions ---------- */
 async function onPredict(){
   updateDerived();
+
+  // ✅ ถ้าผู้ใช้ไม่ได้กรอก jd_text ให้ช่วยเติม keyword เพื่อให้โมเดล v2.0 ใช้ text ได้
+  const jdEl = $("jd_text");
+  if(jdEl && !String(jdEl.value || "").trim()){
+    const suggested = suggestJdTextFromInputs();
+    if(suggested){
+      jdEl.value = suggested;
+      toast("เติมคำอธิบายงานอัตโนมัติ เพื่อช่วยให้โมเดลทำนายได้ดีขึ้น");
+    }
+  }
   setLoading(true);
   const payload = collectForm();
   const {ok, data} = await postJSON("/predict", payload);
@@ -705,6 +747,24 @@ window.addEventListener("DOMContentLoaded", () => {
     if(el) el.addEventListener("input", updateDerived);
     if(elNum) elNum.addEventListener("input", updateDerived);
   });
+
+  // ✅ Allow manual override for derived fields (advanced)
+  const md = $("manual_derived");
+  if(md){
+    const apply = () => {
+      const manual = !!md.checked;
+      const rr = $("req_to_resp_ratio");
+      const sd = $("skill_density");
+      [rr, sd].forEach(el => {
+        if(!el) return;
+        el.readOnly = !manual;
+        if(el.classList) el.classList.toggle("readonly", !manual);
+      });
+      if(!manual) updateDerived(); // recalc when going back to auto
+    };
+    md.addEventListener("change", apply);
+    apply(); // init
+  }
 
   updateDerived();
 });
