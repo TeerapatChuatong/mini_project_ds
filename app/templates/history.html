@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="card" style="margin-top:16px;">
+  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+    <h2 style="margin:0;">Prediction History (SQLite)</h2>
+
+    <!-- โมเดล: v1.0 | v2.0 (เฉพาะหน้า History) -->
+    <div style="
+      display:flex; align-items:center; gap:8px;
+      padding:8px 12px; border-radius:999px;
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(0,0,0,.18);
+      font-size:13px; font-weight:600;
+      white-space:nowrap;
+    ">
+      <span style="width:8px; height:8px; border-radius:50%; background:#2dd36f; display:inline-block;"></span>
+      โมเดล: v1.0 | v2.0
+    </div>
+  </div>
+
+  <div class="muted" style="margin-top:6px;">
+    เก็บในไฟล์ <b>app/app.db</b> • จำนวนทั้งหมด: <b>{{ total }}</b>
+  </div>
+
+  <div class="btnrow">
+    <form method="post" action="/history/clear" onsubmit="return confirm('Clear all history?');">
+      <button type="submit" class="secondary">Clear history</button>
+    </form>
+  </div>
+
+  <div style="height:10px"></div>
+
+  <table class="table">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Time</th>
+        <th>Model</th>
+        <th>Prediction</th>
+        <th>Confidence</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.id }}</td>
+        <td>{{ r.created_at }}</td>
+        <td><span class="muted">{{ r.model_version or "-" }}</span></td>
+        <td><b>{{ r.predicted_label }}</b></td>
+        <td>{{ "%.2f"|format((r.confidence or 0) * 100) }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}

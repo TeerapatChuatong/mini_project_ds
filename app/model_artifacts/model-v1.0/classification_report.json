@@ -1,0 +1,51 @@
+{
+  "Software": {
+    "precision": 0.993006993006993,
+    "recall": 1.0,
+    "f1-score": 0.9964912280701754,
+    "support": 142.0
+  },
+  "Data": {
+    "precision": 0.992,
+    "recall": 0.992,
+    "f1-score": 0.992,
+    "support": 125.0
+  },
+  "Design": {
+    "precision": 0.9923076923076923,
+    "recall": 0.9923076923076923,
+    "f1-score": 0.9923076923076923,
+    "support": 130.0
+  },
+  "Sales": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "support": 133.0
+  },
+  "Marketing": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "support": 138.0
+  },
+  "Operations": {
+    "precision": 1.0,
+    "recall": 0.9924242424242424,
+    "f1-score": 0.9961977186311787,
+    "support": 132.0
+  },
+  "accuracy": 0.99625,
+  "macro avg": {
+    "precision": 0.9962191142191141,
+    "recall": 0.9961219891219891,
+    "f1-score": 0.9961661065015078,
+    "support": 800.0
+  },
+  "weighted avg": {
+    "precision": 0.9962587412587414,
+    "recall": 0.99625,
+    "f1-score": 0.9962498165566006,
+    "support": 800.0
+  }
+}

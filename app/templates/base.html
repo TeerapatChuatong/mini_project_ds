@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>{{ title or "ตัวทำนายสายงาน" }}</title>
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <h1>{{ header_title or "Dataset 15 — ตัวทำนายสายงาน (Job Family)" }}</h1>
+        <div class="sub">{{ header_sub or "โมเดลแบบผสม (ข้อมูลโครงสร้าง + ข้อความ JD) + บันทึกประวัติลง SQLite ภายในเครื่อง" }}</div>
+      </div>
+      <div class="pill">
+        <span class="pill-dot"></span>
+        <span>โมเดล:</span>
+        <b>{{ (model_version or "-") | replace("compare:", "") | trim }}</b>
+      </div>
+    </header>
+
+    <!-- ✅ 3 แท็บเป๊ะ ๆ -->
+    <nav class="nav">
+      <a href="/" class="{{ 'active' if active=='predict' else '' }}">ทำนาย</a>
+      <a href="/metrics" class="{{ 'active' if active=='metrics' else '' }}">ตัวชี้วัด</a>
+      <a href="/history" class="{{ 'active' if active=='history' else '' }}">ประวัติ</a>
+    </nav>
+
+    {% block content %}{% endblock %}
+
+    <footer class="footer">
+      <div class="footer-left">
+        <span class="muted">FastAPI • SQLite ภายในเครื่อง • ไฟล์โมเดลอยู่ที่ <b>app/model_artifacts</b></span>
+      </div>
+      <div class="footer-right muted">
+        <span>คำแนะนำ: รัน Train ก่อน แล้วค่อยเปิดหน้า “ตัวชี้วัด”</span>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

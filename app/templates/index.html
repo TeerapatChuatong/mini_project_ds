@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="grid">
+  <section class="card">
+    <div class="card-head">
+      <h2>ทำนาย</h2>
+      <div class="muted">
+         ปรับตาม dataset: ใช้ dropdown สำหรับ field ที่เป็นโค้ด และคำนวณฟีเจอร์สูตรอัตโนมัติ
+      </div>
+    </div>
+
+    <div class="btnrow">
+      <button class="secondary" type="button" onclick="fillExample('software')">ซอฟต์แวร์</button>
+      <button class="secondary" type="button" onclick="fillExample('data')">ข้อมูล</button>
+      <button class="secondary" type="button" onclick="fillExample('design')">ดีไซน์</button>
+      <button class="secondary" type="button" onclick="fillExample('sales')">ฝ่ายขาย</button>
+      <button class="secondary" type="button" onclick="fillExample('marketing')">การตลาด</button>
+      <button class="secondary" type="button" onclick="fillExample('ops')">ปฏิบัติการ</button>
+      <button class="ghost" type="button" onclick="resetForm()">รีเซ็ต</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- ✅ โครงสร้างงาน/บริบทตำแหน่ง (codes) -->
+    <h3 class="section-title">โครงสร้างงาน / บริบทตำแหน่ง (โค้ด)</h3>
+    <div class="formgrid">
+      <div class="field">
+        <label>ระดับตำแหน่ง</label>
+        <select id="seniority">
+          <option value="0">ฝึกงาน (Intern)</option>
+          <option value="1">จูเนียร์ (Junior)</option>
+          <option value="2">ระดับกลาง (Mid)</option>
+          <option value="3">ซีเนียร์ (Senior)</option>
+          <option value="4">หัวหน้า/ลีด (Lead)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>ประเภทสัญญาจ้าง</label>
+        <select id="contract_type">
+          <option value="0">เต็มเวลา (Full-time)</option>
+          <option value="1">สัญญาจ้าง (Contract)</option>
+          <option value="2">ฝึกงาน (Internship)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>รหัสภูมิภาค/โซนพื้นที่</label>
+        <select id="region_code">
+          <option value="0">0</option><option value="1">1</option><option value="2">2</option>
+          <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+        </select>
+        <div class="muted tiny">โค้ดภูมิภาค/โซนพื้นที่</div>
+      </div>
+
+      <div class="field">
+        <label>ทำงานระยะไกล</label>
+        <select id="remote_flag">
+          <option value="0">ไม่ได้/น้อย</option>
+          <option value="1">ได้</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>วุฒิขั้นต่ำ</label>
+        <select id="edu_min">
+          <option value="0">ไม่กำหนด/อะไรก็ได้</option>
+          <option value="1">ปริญญาตรี (Bachelor)</option>
+          <option value="2">ปริญญาโท (Master)</option>
+          <option value="3">ปริญญาเอก (PhD)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>ข้อกำหนดด้านภาษา</label>
+        <select id="lang_req">
+          <option value="0">ภาษาท้องถิ่นเป็นหลัก</option>
+          <option value="1">ภาษาอังกฤษ</option>
+          <option value="2">สองภาษา</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>ประสบการณ์ขั้นต่ำ (ปี)</label>
+        <input id="min_years_exp" type="number" min="0" step="1" value="0">
+      </div>
+
+      <div class="field">
+        <label>จำนวนเครื่องมือ/เทคที่กล่าวถึง</label>
+        <input id="tools_mentioned" type="number" min="0" step="1" value="0">
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- ✅ เนื้อหา JD เชิงจำนวน -->
+    <h3 class="section-title">จำนวนหัวข้อใน JD</h3>
+    <div class="formgrid">
+      <div class="field">
+        <label>จำนวนหัวข้อ/บูลเล็ต “หน้าที่ความรับผิดชอบ”</label>
+        <input id="responsibilities_count" type="number" min="0" step="1" value="0">
+      </div>
+
+      <div class="field">
+        <label>จำนวนหัวข้อ/บูลเล็ต “คุณสมบัติ/ข้อกำหนด”</label>
+        <input id="requirements_count" type="number" min="0" step="1" value="0">
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- ✅ Skill intensity 0-100 -->
+    <h3 class="section-title">ความเข้มข้นของทักษะ (0–100)</h3>
+    <div class="formgrid">
+      <div class="field">
+        <label>ทักษะสายเทค (0–100)</label>
+        <div class="range">
+          <input id="tech_skill" type="range" min="0" max="100" value="0" oninput="syncRange('tech_skill')">
+          <input id="tech_skill_num" type="number" min="0" max="100" value="0" oninput="syncNum('tech_skill')">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>ทักษะสายข้อมูล (0–100)</label>
+        <div class="range">
+          <input id="data_skill" type="range" min="0" max="100" value="0" oninput="syncRange('data_skill')">
+          <input id="data_skill_num" type="number" min="0" max="100" value="0" oninput="syncNum('data_skill')">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>ทักษะสายดีไซน์ (0–100)</label>
+        <div class="range">
+          <input id="design_skill" type="range" min="0" max="100" value="0" oninput="syncRange('design_skill')">
+          <input id="design_skill_num" type="number" min="0" max="100" value="0" oninput="syncNum('design_skill')">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>ทักษะฝ่ายขาย (0–100)</label>
+        <div class="range">
+          <input id="sales_skill" type="range" min="0" max="100" value="0" oninput="syncRange('sales_skill')">
+          <input id="sales_skill_num" type="number" min="0" max="100" value="0" oninput="syncNum('sales_skill')">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>ทักษะการตลาด (0–100)</label>
+        <div class="range">
+          <input id="marketing_skill" type="range" min="0" max="100" value="0" oninput="syncRange('marketing_skill')">
+          <input id="marketing_skill_num" type="number" min="0" max="100" value="0" oninput="syncNum('marketing_skill')">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>ทักษะสายปฏิบัติการ/ออปส์ (0–100)</label>
+        <div class="range">
+          <input id="ops_skill" type="range" min="0" max="100" value="0" oninput="syncRange('ops_skill')">
+          <input id="ops_skill_num" type="number" min="0" max="100" value="0" oninput="syncNum('ops_skill')">
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- ✅ เงินเดือน + ratio -->
+    <h3 class="section-title">เงินเดือน + อัตราส่วน</h3>
+
+    <div class="formgrid">
+      <div class="field">
+        <label>เงินเดือนขั้นต่ำ (บาท/เดือน)</label>
+        <input id="salary_min" type="number" min="0" step="1000" value="0">
+      </div>
+      <div class="field">
+        <label>เงินเดือนสูงสุด (บาท/เดือน)</label>
+        <input id="salary_max" type="number" min="0" step="1000" value="0">
+      </div>
+
+      <div class="field">
+        <label>เงินเดือนเฉลี่ยต่อปีประสบการณ์</label>
+        <input id="salary_per_year_exp" class="readonly" type="number" step="0.0001" value="0" readonly>
+        <div class="muted tiny">avg(salary_min,salary_max) / (min_years_exp + 1)</div>
+      </div>
+
+      <div class="field">
+        <label>อัตราส่วน requirement ต่อ responsibility</label>
+        <input id="req_to_resp_ratio" class="readonly" type="number" step="0.0001" value="0" readonly>
+        <div class="muted tiny">requirements_count / responsibilities_count</div>
+      </div>
+
+      <div class="field">
+        <label>ความหนาแน่นทักษะ</label>
+        <input id="skill_density" class="readonly" type="number" step="0.0001" value="0" readonly>
+        <div class="muted tiny">sum(skill intensities) / (requirements_count + responsibilities_count)</div>
+      </div>
+
+      <div class="field">
+        <label>ความซับซ้อนของงาน</label>
+        <input id="complexity" type="number" step="0.1" value="0">
+        <div class="muted tiny">ดัชนีความซับซ้อน (ถ้าต้องการให้คำนวณอัตโนมัติ กดปุ่มด้านล่าง)</div>
+      </div>
+    </div>
+
+    <div class="btnrow">
+      <button class="secondary" type="button" onclick="autoFillComplexity()">คำนวณความซับซ้อนอัตโนมัติ</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- ✅ jd_text -->
+    <h3 class="section-title">ข้อความรายละเอียดงาน — ไม่บังคับ</h3>
+    <div class="field">
+      <label></label>
+      <textarea id="jd_text" placeholder="วาง/พิมพ์ข้อความรายละเอียดงานที่นี่..."></textarea>
+      <div class="muted tiny">
+        ใส่ข้อความ ช่วยให้โมเดลแยกกลุ่มสายงานได้ดีขึ้น
+      </div>
+    </div>
+
+    <div class="btnrow">
+      <button id="btnPredict" type="button" onclick="onPredict()">ทำนาย</button>
+      <button class="secondary" type="button" onclick="location.href='/history'">ดูประวัติ</button>
+      <button class="secondary" type="button" onclick="location.href='/metrics'">ดูตัวชี้วัด</button>
+    </div>
+  </section>
+
+  <aside class="card">
+    <div class="card-head">
+      <h2>ผลลัพธ์</h2>
+      <div class="muted">ผลทำนาย + ความมั่นใจ + เวลาในการตอบ • บันทึกลง SQLite อัตโนมัติ</div>
+    </div>
+
+    <div id="resultBox" class="empty">
+      <div class="muted">ยังไม่มีผลลัพธ์ — กด “ทำนาย” เพื่อเริ่ม</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="mini-actions">
+      <a class="chip" href="/metrics">ดูตัวชี้วัด</a>
+      <a class="chip" href="/history">ดูประวัติ</a>
+    </div>
+
+    <div class="divider"></div>
+    <div class="callout info">
+      <b>กลุ่มสายงาน</b><br/>
+      ซอฟต์แวร์ • ข้อมูล • ดีไซน์ • ฝ่ายขาย • การตลาด • ปฏิบัติการ
+    </div>
+
+    <div class="divider"></div>
+    <div class="muted tiny">
+      ฐานข้อมูล: <b>app/app.db</b><br/>
+      ไฟล์โมเดล: <b>app/model_artifacts/*</b>
+    </div>
+  </aside>
+</div>
+{% endblock %}

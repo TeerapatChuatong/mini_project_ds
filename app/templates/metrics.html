@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="grid">
+  <section class="card">
+    <div class="card-head">
+      <h2>ตัวชี้วัด (Metrics)</h2>
+      <div class="muted">
+        แสดง Accuracy / Macro-F1 / Classification Report จากไฟล์ใน <b>model_artifacts</b>
+      </div>
+
+      {% if models and models|length > 1 %}
+      <div class="btnrow" style="margin-top:10px">
+        <form method="get" action="/metrics">
+          <span class="muted tiny" style="margin-right:8px">เลือกโมเดล:</span>
+          <select name="model" onchange="this.form.submit()" style="width:auto; min-width:220px;">
+            {% for m in models %}
+              <option value="{{ m.id }}" {% if m.id == selected_model %}selected{% endif %}>{{ m.label }}</option>
+            {% endfor %}
+          </select>
+          <noscript><button class="secondary" type="submit">ดู</button></noscript>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">ความแม่นยำ</div>
+        <div class="kpi-value" id="kpi-acc">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Macro-F1</div>
+        <div class="kpi-value" id="kpi-f1">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">จำนวนที่ทำนายผิด</div>
+        <div class="kpi-value" id="kpi-err">—</div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- ✅ ซ่อน JSON raw ไม่ให้แสดงบนหน้าเว็บ แต่ยังให้ JS อ่านได้ -->
+    <pre id="metricsPre" style="display:none;">{{ metrics_pretty }}</pre>
+  </section>
+
+  <aside class="card">
+    <div class="card-head">
+      <h2>เมทริกซ์สับสน (Confusion Matrix)</h2>
+      <div class="muted">กราฟจะขึ้นเมื่อรัน <b>python .\train\train.py</b> แล้วมีไฟล์ PNG</div>
+    </div>
+
+    {% set mp = (selected_model ~ "/") if selected_model else "" %}
+
+    {% if cm_png_exists %}
+      <img class="img" src="/artifacts/{{ mp }}confusion_matrix.png" alt="confusion matrix"/>
+      {% if cm_csv_exists %}
+        <div class="muted tiny">CSV: <a class="link" href="/artifacts/{{ mp }}confusion_matrix.csv">ดาวน์โหลด</a></div>
+      {% endif %}
+    {% else %}
+      <div class="callout warn">
+        ยังไม่พบ <b>confusion_matrix.png</b><br/>
+        ให้รัน train ใหม่เพื่อสร้างกราฟ
+      </div>
+    {% endif %}
+
+    <div class="divider"></div>
+
+    <div class="card-head">
+      <h2>F1 รายคลาส (Per-class F1)</h2>
+      <div class="muted">กราฟค่า F1 ของแต่ละคลาส</div>
+    </div>
+
+    {% if f1_png_exists %}
+      <img class="img" src="/artifacts/{{ mp }}per_class_f1.png" alt="per-class f1"/>
+    {% else %}
+      <div class="callout warn">ยังไม่พบ <b>per_class_f1.png</b></div>
+    {% endif %}
+  </aside>
+</div>
+
+<script>
+  // อ่าน metrics จาก JSON (ที่ถูกซ่อน) แล้วเติม KPI
+  (function(){
+    try{
+      const raw = document.getElementById("metricsPre").textContent;
+      const obj = JSON.parse(raw);
+      const m = obj.metrics || obj.model_metadata?.metrics || {};
+      document.getElementById("kpi-acc").textContent = (m.accuracy !== undefined) ? (m.accuracy*100).toFixed(2) + "%" : "—";
+      document.getElementById("kpi-f1").textContent  = (m.macro_f1 !== undefined) ? (m.macro_f1*100).toFixed(2) + "%" : "—";
+      document.getElementById("kpi-err").textContent = (m.errors !== undefined) ? String(m.errors) : "—";
+    }catch(e){}
+  })();
+</script>
+
+{% endblock %}

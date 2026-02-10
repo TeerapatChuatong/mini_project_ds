@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="grid">
+  <section class="card">
+    <div class="card-head">
+      <h2>กรณีทำนายผิด</h2>
+      <div class="muted">กรณีที่โมเดลทำนายผิด (จากไฟล์ error_examples.json)</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <pre id="errPre">{{ errors_pretty }}</pre>
+  </section>
+
+  <aside class="card">
+    <div class="card-head">
+      <h2>วิธีใช้งาน</h2>
+      <div class="muted">
+        ใช้ดูว่า “ข้อมูลแบบไหน” ทำให้โมเดลสับสน เพื่อปรับ feature หรือเพิ่มความหลากหลายของข้อมูล
+      </div>
+    </div>
+
+    <div class="callout info">
+      ถ้าไฟล์ว่าง/ไม่มีข้อมูล<br/>
+      แปลว่า split นี้ทายถูกหมด หรือยังไม่ได้ train เวอร์ชันที่สร้าง error_examples
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="muted tiny">
+      แนะนำ: เปลี่ยน random_state หรือเพิ่มความหลากหลายของข้อมูลใน dataset
+    </div>
+  </aside>
+</div>
+
+{% endblock %}
