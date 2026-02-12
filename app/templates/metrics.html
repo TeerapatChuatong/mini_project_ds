@@ -9,19 +9,19 @@
         แสดง Accuracy / Macro-F1 / Classification Report จากไฟล์ใน <b>model_artifacts</b>
       </div>
 
-      {% if models and models|length > 1 %}
-      <div class="btnrow" style="margin-top:10px">
-        <form method="get" action="/metrics">
-          <span class="muted tiny" style="margin-right:8px">เลือกโมเดล:</span>
-          <select name="model" onchange="this.form.submit()" style="width:auto; min-width:220px;">
-            {% for m in models %}
-              <option value="{{ m.id }}" {% if m.id == selected_model %}selected{% endif %}>{{ m.label }}</option>
-            {% endfor %}
-          </select>
-          <noscript><button class="secondary" type="submit">ดู</button></noscript>
-        </form>
+      <!-- ✅ แสดงว่าเป็น v2.0 อย่างเดียว -->
+      <div style="
+        margin-top:10px;
+        display:inline-flex; align-items:center; gap:8px;
+        padding:8px 12px; border-radius:999px;
+        border:1px solid rgba(255,255,255,.14);
+        background:rgba(0,0,0,.18);
+        font-size:13px; font-weight:600;
+        white-space:nowrap;
+      ">
+        <span style="width:8px; height:8px; border-radius:50%; background:#2dd36f; display:inline-block;"></span>
+        โมเดล: v2.0
       </div>
-      {% endif %}
     </div>
 
     <div class="kpis">
@@ -81,7 +81,6 @@
 </div>
 
 <script>
-  // อ่าน metrics จาก JSON (ที่ถูกซ่อน) แล้วเติม KPI
   (function(){
     try{
       const raw = document.getElementById("metricsPre").textContent;

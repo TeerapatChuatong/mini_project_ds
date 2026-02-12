@@ -432,6 +432,25 @@ function modelTagFromVersion(v){
   return s || "-";
 }
 
+
+function isModel2Version(v){
+  const s = String(v ?? "").toLowerCase();
+  // ตัวอย่าง: "model-v2.0", "v2.0", "train-2"
+  return s.includes("v2") || s.includes("model-v2") || s.includes("train-2");
+}
+
+function pickModel2Result(results){
+  const arr = Array.isArray(results) ? results : [];
+  if(arr.length === 0) return null;
+
+  // Prefer model v2.0 if possible
+  let cand = arr.find(r => isModel2Version(r.model_version) || modelTagFromVersion(r.model_version).includes("v2"));
+  if(!cand && arr.length >= 2) cand = arr[1];
+  if(!cand) cand = arr[0];
+  return cand;
+}
+
+
 function renderCompareResults(data){
   const out = $("resultBox");
   if(!out) return;
@@ -600,8 +619,12 @@ async function onPredict(){
   // ✅ รองรับทั้ง 1 โมเดล และ compare (2 โมเดล) — robust
   const compareResults = normalizeCompareResults(data);
   if(compareResults){
-    renderCompareResults(data);
-    toast("ทำนายสำเร็จ ✓ (เทียบ 2 โมเดล) บันทึกลงประวัติแล้ว");
+    // ✅ แสดงแค่ “โมเดล 2” (v2.0) เท่านั้น (ซ่อนการเทียบ 2 โมเดลบนหน้า UI)
+    const resultsAll = deepCollectNormalizedResults(data);
+    const picked = pickModel2Result(resultsAll) || resultsAll[0] || normalizeOneResult(data);
+    picked.predicted_label = attachLabel(picked.predicted_label, picked.predicted_id);
+    renderResult(picked);
+    toast("ทำนายสำเร็จ ✓ (โมเดล v2.0) บันทึกลงประวัติแล้ว");
     return;
   }
 
