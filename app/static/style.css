@@ -474,3 +474,103 @@ pre{
   border-radius:16px;
   padding:12px;
 }
+
+/* ----- Clickable rows + detail button (History) ----- */
+.table tr.row-clickable{ transition: background .12s ease, box-shadow .12s ease, transform .06s ease; }
+.table tr.row-clickable:hover{ background: linear-gradient(180deg, rgba(255,255,255,.01), transparent 40%); box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+.table tr.row-clickable:active{ transform: translateY(1px); }
+.table tr.row-clickable td{ cursor: default; }
+
+.table a.row-link{
+  display:block;
+  width:100%;
+  height:100%;
+  color:inherit;
+  text-decoration:none;
+  padding:6px 0; /* maintains cell padding feel */
+}
+.table a.row-link:focus{
+  outline: 3px solid rgba(124,58,237,.16);
+  outline-offset: 4px;
+}
+
+.detail-link{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:6px 10px;
+  border-radius:10px;
+  background: rgba(255,255,255,.02);
+  border:1px solid rgba(255,255,255,.04);
+  color: var(--text);
+  text-decoration:none;
+  font-weight:700;
+  font-size:12px;
+}
+.detail-link .chev{ color:var(--muted); margin-left:6px; font-weight:800; }
+.detail-link:hover{ background: rgba(255,255,255,.03); box-shadow: 0 4px 12px rgba(0,0,0,.45); }
+.detail-link:active{ transform: translateY(1px); }
+
+/* Scoped history page styles (do not affect other pages) */
+.history-page .detail-link{
+  color: var(--accent);
+  text-decoration: none;
+}
+.history-page .detail-link:visited,
+.history-page .detail-link:active{
+  color: var(--accent);
+}
+.history-page .detail-link:hover{
+  text-decoration: underline;
+  filter: brightness(1.08);
+  background: rgba(124,58,237,.03);
+}
+.history-page .detail-link .chev{ color: rgba(255,255,255,.86); }
+
+/* Delete button (per-row) - red tone but subtle in dark theme */
+.history-page .delete-btn{
+  height:36px;
+  padding:6px 10px;
+  border-radius:10px;
+  border:1px solid rgba(239,68,68,.20);
+  background: rgba(239,68,68,.04);
+  color: var(--danger);
+  font-weight:700;
+  cursor:pointer;
+}
+.history-page .delete-btn:hover{
+  background: rgba(239,68,68,.08);
+  border-color: rgba(239,68,68,.36);
+}
+.history-page .delete-btn:active{ transform: translateY(1px); }
+
+/* Plain text used to replace former inline links in history rows */
+.plain-text{ color: inherit; text-decoration: none; }
+
+/* Make only the detail link appear interactive */
+.detail-link{ cursor: pointer; }
+
+/* Make the whole row appear clickable by changing cursor when hovering any cell that contains a row-link */
+.table tr.row-clickable:hover td{ cursor: pointer; }
+
+/* small hint/callout tweak to match look */
+.callout.tiny{ padding:8px 12px; font-size:13px; border-radius:10px; background: rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.03); }
+
+/* Back button used on history detail page */
+.btn-back{
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  height:42px;
+  padding:8px 14px;
+  border-radius:12px;
+  border:1px solid rgba(255,255,255,.12);
+  background: transparent;
+  color: var(--text);
+  text-decoration: none;
+  font-weight:700;
+}
+.btn-back:hover{
+  background: rgba(255,255,255,.02);
+  box-shadow: 0 6px 18px rgba(0,0,0,.45);
+}

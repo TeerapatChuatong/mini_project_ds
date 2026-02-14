@@ -14,7 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from app.db import init_db, insert_prediction, list_predictions, count_predictions, clear_predictions
+from app.db import init_db, insert_run, insert_answers, list_predictions, count_predictions, clear_predictions, get_run_detail, delete_prediction
+from app import ml_components
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
@@ -43,6 +44,33 @@ V2_PROB_SHARPEN_ALPHA = 1.6
 # ✅ คอลัมน์ที่เป็นโค้ดหมวดหมู่ (ต้องเป็น int ให้ตรงกับตอนเทรน ไม่อย่างนั้น OneHotEncoder อาจมองเป็นหมวดใหม่/unknown)
 CAT_COLS = ["seniority", "contract_type", "region_code", "remote_flag", "edu_min", "lang_req"]
 
+# ADDED: mapping from internal question_key -> Thai label used in UI (History detail should match Predict page)
+QUESTION_KEY_TO_TH = {
+    "seniority": "ระดับตำแหน่ง",
+    "contract_type": "ประเภทสัญญาจ้าง",
+    "region_code": "รหัสภูมิภาค/โซนพื้นที่",
+    "remote_flag": "ทำงานระยะไกล",
+    "min_years_exp": "ประสบการณ์ขั้นต่ำ (ปี)",
+    "edu_min": "วุฒิขั้นต่ำ",
+    "lang_req": "ข้อกำหนดด้านภาษา",
+    "responsibilities_count": "จำนวนหัวข้อ/บูลเล็ต ‘หน้าที่ความรับผิดชอบ’",
+    "requirements_count": "จำนวนหัวข้อ/บูลเล็ต ‘คุณสมบัติ/ข้อกำหนด’",
+    "tools_mentioned": "จำนวนเครื่องมือ/เทคที่กล่าวถึง",
+    "tech_skill": "ทักษะสายซอฟต์แวร์",
+    "data_skill": "ทักษะสายข้อมูล",
+    "design_skill": "ทักษะสายดีไซน์",
+    "sales_skill": "ทักษะฝ่ายขาย",
+    "marketing_skill": "ทักษะการตลาด",
+    "ops_skill": "ทักษะสายปฏิบัติการ/ออปส์",
+    "salary_min": "เงินเดือนขั้นต่ำ",
+    "salary_max": "เงินเดือนสูงสุด",
+    "salary_per_year_exp": "เงินเดือนเฉลี่ยต่อปีต่อประสบการณ์",
+    "req_to_resp_ratio": "อัตราส่วน requirement ต่อ responsibility",
+    "skill_density": "ความหนาแน่นทักษะ",
+    "complexity": "ความซับซ้อนของงาน",
+    "selected_track": "เลือกสายงาน",
+}
+
 
 app = FastAPI(title="Dataset 15 — Job Family Predictor (Compare)")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -55,6 +83,112 @@ _model_cache: Dict[str, Dict[str, Any]] = {}
 @app.on_event("startup")
 def _startup():
     init_db()
+
+# CHANGED: Debug flag to enable extra logging for payloads/boost behavior
+import os
+DEBUG = os.environ.get("APP_DEBUG", "0") in ("1", "true", "True")
+
+# Control whether top-k probabilities are included in UI responses (and rendering)
+# Default: off in production; enable with env INCLUDE_TOPK=1 for debugging
+INCLUDE_TOPK = os.environ.get("INCLUDE_TOPK", "0") in ("1", "true", "True")
+
+# Centralized label maps for categorical fields (int codes -> {th, en})
+CATEGORY_LABELS: Dict[str, Dict[int, Dict[str, str]]] = {
+    "seniority": {
+        0: {"th": "ฝึกงาน", "en": "Intern"},
+        1: {"th": "จูเนียร์", "en": "Junior"},
+        2: {"th": "ระดับกลาง", "en": "Mid"},
+        3: {"th": "ซีเนียร์", "en": "Senior"},
+        4: {"th": "หัวหน้า/ลีด", "en": "Lead"},
+    },
+    "contract_type": {
+        0: {"th": "เต็มเวลา", "en": "Full-time"},
+        1: {"th": "สัญญาจ้าง", "en": "Contract"},
+        2: {"th": "ฝึกงาน", "en": "Internship"},
+    },
+    "remote_flag": {
+        0: {"th": "ไม่ได้/น้อย", "en": "No"},
+        1: {"th": "ได้", "en": "Yes"},
+    },
+    "edu_min": {
+        0: {"th": "ไม่กำหนด/อะไรก็ได้", "en": "Any"},
+        1: {"th": "ปริญญาตรี", "en": "Bachelor"},
+        2: {"th": "ปริญญาโท", "en": "Master"},
+        3: {"th": "ปริญญาเอก", "en": "PhD"},
+    },
+    "lang_req": {
+        0: {"th": "ภาษาท้องถิ่นเป็นหลัก", "en": "Local"},
+        1: {"th": "ภาษาอังกฤษ", "en": "English"},
+        2: {"th": "สองภาษา", "en": "Bilingual"},
+    },
+}
+
+def _fmt_th_number(v):
+    try:
+        n = float(v)
+    except Exception:
+        return str(v)
+    # if integer-like, format without decimals
+    if abs(n - round(n)) < 1e-9:
+        return f"{int(round(n)):,}"
+    # otherwise keep reasonable decimals
+    return f"{n:,.2f}"
+
+def format_answer(question_key: str, value: str | int | float, lang: str = "th") -> str:
+    """Return a human-friendly representation for an answer value according to question_key and lang.
+
+    - categorical fields: map code -> label (th/en) when mapping exists
+    - numeric fields: keep numeric but format for TH (commas, units)
+    - fallback: return original string
+    """
+    if value is None:
+        return ""
+
+    lang = (lang or "th").lower()
+    # try parse numeric
+    raw = value
+    # categorical mapping
+    try:
+        # stored answers in DB are strings; attempt int conversion for categorical maps
+        if question_key in CATEGORY_LABELS:
+            try:
+                ival = int(round(float(value)))
+                label_dict = CATEGORY_LABELS.get(question_key, {}).get(ival)
+                if label_dict:
+                    return label_dict.get(lang if lang.startswith('en') else 'th')
+            except Exception:
+                pass
+
+        # numeric formatting
+        if question_key in ("salary_min", "salary_max", "salary_per_year_exp"):
+            # numeric currency
+            try:
+                n = float(value)
+            except Exception:
+                return str(value)
+            if lang.startswith("en"):
+                # show with comma separators and simple THB hint
+                return f"{int(round(n)):,} THB"
+            else:
+                return f"{_fmt_th_number(n)} บาท"
+
+        if question_key in ("min_years_exp",):
+            try:
+                n = int(round(float(value)))
+            except Exception:
+                return str(value)
+            if lang.startswith("en"):
+                return f"{n} year{'' if n==1 else 's'}"
+            else:
+                return f"{n} ปี"
+
+        # default: return original
+        return str(raw)
+    except Exception:
+        return str(value)
+
+# Register Jinja filter for templates (also allow backend to call format_answer)
+templates.env.filters["format_answer"] = lambda val, qk, lang='th': format_answer(qk, val, lang)
 
 def utc_now_iso():
     return datetime.datetime.now(datetime.UTC).isoformat().replace("+00:00", "Z")
@@ -143,76 +277,45 @@ class PredictInput(BaseModel):
     req_to_resp_ratio: float = 0
     skill_density: float = 0
     complexity: float = 0
-
     jd_text: str = ""
+    # ADDED: accept job_detail_text and selected_track from frontend
+    job_detail_text: str = ""
+    selected_track: str = ""
 
-def _predict_with_bundle(bundle: Dict[str, Any], X, x_dict: Dict[str, Any], created_at: str):
+def _predict_with_bundle(bundle: Dict[str, Any], X, x_dict: Dict[str, Any], created_at: str, selected_track: str = ""):
+    # CHANGED: use ml_components.ensemble_predict to get ensemble probabilities (questionnaire + text)
     model = bundle["model"]
-    label_map = bundle["label_map"]
+    label_map = bundle.get("label_map", {})
 
-    t0 = time.perf_counter()
+    jd_text = str(x_dict.get("job_detail_text") or x_dict.get("jd_text") or "")
 
-    pred_id = int(model.predict(X)[0])
+    res = ml_components.ensemble_predict(bundle=bundle, X=X, job_detail_text=jd_text, selected_track=selected_track)
 
-    probs_list = []
-    conf = 0.0
-
+    # res expected: {predicted_id, probabilities: [{id,label,prob}], confidence, latency_ms}
+    probs_list = res.get("probabilities", [])
+    pred_id = res.get("predicted_id")
+    conf = float(res.get("confidence") or 0.0)
+    # ADDED: provide confidence_percent (0..100) for storage (ml_components may also include this)
+    conf_pct = None
     try:
-        proba = model.predict_proba(X)[0]
-
-        # ✅ sharpen เฉพาะ v2.0 เพื่อให้เปอร์เซ็นต์ความมั่นใจสูงขึ้น (ไม่เปลี่ยน argmax)
-        if bundle.get("model_key") == "v2.0" and V2_PROB_SHARPEN_ALPHA != 1.0:
-            p = np.clip(np.asarray(proba, dtype=float), 1e-12, 1.0)
-            p = np.power(p, V2_PROB_SHARPEN_ALPHA)
-            proba = p / float(p.sum())
-
-        classes = getattr(model, "classes_", list(range(len(proba))))
-
-        for c, p in zip(classes, proba):
-            try:
-                cid = int(c)
-            except Exception:
-                cid = c
-
-            label = label_map.get(cid, label_map.get(str(cid), str(cid)))
-            probs_list.append({
-                "id": cid,
-                "label": label,
-                "prob": float(p),
-            })
-
-        conf = 0.0
-        for it in probs_list:
-            if str(it["id"]) == str(pred_id):
-                conf = float(it["prob"])
-                break
-
+        if res.get("confidence_percent") is not None:
+            conf_pct = float(res.get("confidence_percent"))
+        else:
+            conf_pct = float(conf * 100.0)
     except Exception:
-        probs_list = []
-        conf = 0.0
+        conf_pct = float(conf * 100.0)
+    pred_label = label_map.get(pred_id, label_map.get(str(pred_id), str(pred_id)))
 
-    pred_label = label_map.get(pred_id, str(pred_id))
-    latency_ms = (time.perf_counter() - t0) * 1000.0
-
-    saved_id = insert_prediction(
-        created_at=created_at,
-        model_version=bundle["model_version"],
-        latency_ms=float(latency_ms),
-        input_json=json.dumps(x_dict, ensure_ascii=False),
-        predicted_id=pred_id,
-        predicted_label=pred_label,
-        confidence=float(conf),
-    )
-
+    # Do NOT store here—storage handled at route level (to save run + answers together)
     return {
-        "predicted_id": pred_id,
+        "predicted_id": int(pred_id) if pred_id is not None else None,
         "predicted_label": pred_label,
         "confidence": conf,
+        "confidence_percent": conf_pct,  # ADDED
         "probabilities": probs_list,
-        "latency_ms": latency_ms,
+        "latency_ms": float(res.get("latency_ms") or 0.0),
         "model_version": bundle["model_version"],
         "model_key": bundle["model_key"],
-        "saved_id": saved_id,
     }
 
 @app.get("/health")
@@ -232,6 +335,15 @@ def predict(inp: PredictInput):
 
     x = inp.model_dump()
 
+    # DEBUG: log incoming payload keys of interest
+    try:
+        if DEBUG:
+            print("[APP DEBUG] received predict payload: selected_track=", getattr(inp, 'selected_track', None),
+                  "job_detail_text_len=", len(str(getattr(inp, 'job_detail_text', '') or "")),
+                  "answers_count~fields=", len(x.keys()))
+    except Exception:
+        pass
+
     # ✅ normalize ให้ชนิดข้อมูลตรงกับตอนเทรน (โดยเฉพาะคอลัมน์โค้ดหมวดหมู่ต้องเป็น int)
     for c in CAT_COLS:
         try:
@@ -239,8 +351,8 @@ def predict(inp: PredictInput):
         except Exception:
             x[c] = 0
 
-    # jd_text ให้เป็น string เสมอ
-    x["jd_text"] = str(x.get("jd_text") or "")
+    # ensure job_detail_text exists (accept both jd_text and job_detail_text)
+    x["job_detail_text"] = str(x.get("job_detail_text") or x.get("jd_text") or "")
 
     X = pd.DataFrame([x])
 
@@ -254,10 +366,14 @@ def predict(inp: PredictInput):
     results = []
     missing = []
 
+    # Collect selected_track if provided
+    selected_track = getattr(inp, "selected_track", "") or ""
+
     for k, _folder in MODEL_REGISTRY:
         try:
             bundle = get_model_bundle(k)
-            results.append(_predict_with_bundle(bundle, X, x, created_at))
+            r = _predict_with_bundle(bundle, X, x, created_at, selected_track=selected_track)
+            results.append(r)
         except HTTPException as e:
             missing.append({"model_key": k, "detail": e.detail})
         except Exception as e:
@@ -269,9 +385,65 @@ def predict(inp: PredictInput):
             detail="No models available to predict. Please ensure model artifacts exist under app/model_artifacts/model-v*/job_family_model.joblib"
         )
 
+    # CHANGED: persist run + answers into new tables
+    # Prefer storing the v2.0 result if present
+    picked = None
+    for r in results:
+        if r.get("model_key") == "v2.0":
+            picked = r
+            break
+    if not picked:
+        picked = results[0]
+
+    # prepare answers: store all fields from `x` except job_detail_text and internal
+    answers = []
+    for kkk, vvv in x.items():
+        if kkk in ("job_detail_text", "jd_text"):
+            continue
+        answers.append({
+            "question_key": kkk,
+            "question_text": kkk,
+            "answer_value": str(vvv)
+        })
+
+    # CHANGED: store confidence_percent in DB and normalize topk probabilities to percent for storage
+    try:
+        conf_pct = picked.get("confidence_percent")
+        if conf_pct is None:
+            conf_pct = float(picked.get("confidence") or 0.0) * 100.0
+        conf_pct = float(conf_pct)
+    except Exception:
+        conf_pct = 0.0
+
+    # normalize topk for storage as percent (0..100)
+    stored_topk = []
+    for it in (picked.get("probabilities") or []):
+        try:
+            p = float(it.get("prob") or 0.0)
+        except Exception:
+            p = 0.0
+        if p <= 1.0:
+            p = p * 100.0
+        stored_topk.append({"id": it.get("id"), "label": it.get("label"), "prob": p})
+
+    run_id = insert_run(
+        created_at=created_at,
+        model_version=picked.get("model_version") or "",
+        selected_track=selected_track,
+        job_detail_text=str(x.get("job_detail_text") or x.get("jd_text") or ""),
+        predicted_id=int(picked.get("predicted_id") or -1),
+        predicted_label=str(picked.get("predicted_label") or ""),
+        topk_json=json.dumps(stored_topk, ensure_ascii=False),
+        confidence=conf_pct,
+    )
+
+    # insert answers
+    insert_answers(run_id, answers)
+
     return {
         "created_at": created_at,
         "results": results,
+        "saved_run_id": run_id,
         "missing_models": missing,
     }
 
@@ -345,20 +517,115 @@ def ui_metrics(request: Request, model: str | None = None):
 def ui_history(request: Request, limit: int = 30):
     bundle = get_model_bundle(DEFAULT_MODEL_KEY)
     rows = list_predictions(limit=limit, offset=0)
+    # Respect UI language (from query param or cookie). Default to Thai.
+    lang = (request.query_params.get("lang") or request.cookies.get("lang") or "th").lower()
+
+    # Parse topk only if explicitly enabled (keeps UI payload smaller and avoids rendering debug info)
+    for r in rows:
+        if INCLUDE_TOPK:
+            try:
+                tj = r.get("topk_json") or "[]"
+                r["topk"] = json.loads(tj) if isinstance(tj, str) else (tj or [])
+            except Exception:
+                r["topk"] = []
+        else:
+            # hide topk from UI payload
+            r["topk"] = []
+
+        # ensure predicted_label present (try DB first, fallback to topk if allowed)
+        if not r.get("predicted_label") and r.get("topk"):
+            try:
+                r["predicted_label"] = r["topk"][0].get("label")
+            except Exception:
+                r["predicted_label"] = ""
+
+        # ensure confidence field present (pull from DB if exists, else fallback to topk)
+        try:
+            conf = r.get("confidence")
+            if conf is None:
+                # fallback from topk[0]
+                if r.get("topk") and len(r.get("topk")) > 0:
+                    p = r.get("topk")[0].get("prob") or 0
+                    try:
+                        pf = float(p)
+                    except Exception:
+                        pf = 0.0
+                    if pf <= 1.0:
+                        conf = pf * 100.0
+                    else:
+                        conf = pf
+                else:
+                    conf = 0.0
+            r["confidence"] = float(conf)
+        except Exception:
+            r["confidence"] = 0.0
+
     total = count_predictions()
     return templates.TemplateResponse("history.html", {
         "request": request,
         "active": "history",
         "model_version": bundle["model_version"],
         "rows": rows,
+        "lang": lang,
         "total": total,
         "title": "History"
+    })
+
+
+@app.get("/history/{run_id}", response_class=HTMLResponse)
+def ui_history_detail(request: Request, run_id: int):
+    detail = get_run_detail(run_id)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Not found")
+    bundle = get_model_bundle(DEFAULT_MODEL_KEY)
+    # determine language preference from query or cookie (default Thai)
+    lang = (request.query_params.get("lang") or request.cookies.get("lang") or "th").lower()
+
+    # Enrich answers: attach display_question and a formatted answer based on lang using format_answer
+    try:
+        answers = detail.get("answers") or []
+        for a in answers:
+            qk = a.get("question_key")
+            qtxt = a.get("question_text")
+            # display question label: prefer Thai mapping when lang is Thai, else use question_text or key
+            if lang.startswith("en"):
+                a["display_question"] = qtxt or qk
+            else:
+                a["display_question"] = QUESTION_KEY_TO_TH.get(qk) or qtxt or qk
+            # formatted answer (backend formatter)
+            a["formatted_answer"] = format_answer(qk, a.get("answer_value"), lang)
+        detail["answers"] = answers
+    except Exception:
+        # safe-ignore: do not break existing flow if anything unexpected
+        pass
+
+    # hide topk from UI unless enabled
+    if not INCLUDE_TOPK:
+        detail["topk"] = []
+    return templates.TemplateResponse("history.html", {
+        "request": request,
+        "active": "history",
+        "model_version": bundle["model_version"],
+        "detail": detail,
+        "lang": lang,
+        "title": "History Detail"
     })
 
 @app.post("/history/clear")
 def ui_history_clear():
     clear_predictions()
     return RedirectResponse(url="/history", status_code=303)
+
+
+@app.post("/history/{run_id}/delete")
+def ui_history_delete(request: Request, run_id: int):
+    # preserve lang query/cookie when redirecting back to history
+    lang = (request.query_params.get("lang") or request.cookies.get("lang") or None)
+    delete_prediction(run_id)
+    url = "/history"
+    if lang:
+        url = f"/history?lang={lang}"
+    return RedirectResponse(url=url, status_code=303)
 
 @app.get("/errors", response_class=HTMLResponse)
 def ui_errors(request: Request, model: str = DEFAULT_MODEL_KEY):

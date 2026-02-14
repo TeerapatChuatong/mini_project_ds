@@ -219,11 +219,15 @@
     <h3 class="section-title">ข้อความรายละเอียดงาน — ไม่บังคับ</h3>
     <div class="field">
       <label></label>
-      <textarea id="jd_text" placeholder="วาง/พิมพ์ข้อความรายละเอียดงานที่นี่..."></textarea>
+      <!-- CHANGED: id to job_detail_text to match backend field name -->
+      <textarea id="job_detail_text" placeholder="วาง/พิมพ์ข้อความรายละเอียดงานที่นี่..."></textarea>
       <div class="muted tiny">
         ใส่ข้อความ ช่วยให้โมเดลแยกกลุ่มสายงานได้ดีขึ้น
       </div>
     </div>
+
+    <div class="divider"></div>
+    <!-- CHANGED: removed selected_track UI (optional) -->
 
     <div class="btnrow">
       <button id="btnPredict" type="button" onclick="onPredict()">ทำนาย</button>
@@ -241,6 +245,9 @@
     <div id="resultBox" class="empty">
       <div class="muted">ยังไม่มีผลลัพธ์ — กด “ทำนาย” เพื่อเริ่ม</div>
     </div>
+
+    <!-- Hidden: store last saved run id for internal use (do not display) -->
+    <input type="hidden" id="last_saved_id" />
 
     <div class="divider"></div>
 

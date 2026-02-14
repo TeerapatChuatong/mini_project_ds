@@ -9,7 +9,7 @@
   {% endif %}
 {% endfor %}
 
-<div class="card" style="margin-top:16px;">
+<div class="card history-page" style="margin-top:16px;">
   <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
     <h2 style="margin:0;">Prediction History (SQLite)</h2>
 
@@ -38,32 +38,137 @@
   </div>
 
   <div style="height:10px"></div>
+  <div class="callout tiny" style="margin-bottom:8px;">
+    💡 กดปุ่ม "ดูรายละเอียด" เพื่อดูคำตอบของการทำนายแต่ละรายการ
+  </div>
+
+  <style>
+    /* Scoped to history-page to avoid affecting other pages */
+    .history-page .historyDetailLink{
+      color: #1e90ff;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .history-page .historyDetailLink:visited{
+      color: #1e90ff;
+    }
+    .history-page .historyDetailLink:hover{
+      text-decoration: underline;
+    }
+
+    /* Back pill for detail view (scoped) */
+    .history-page .back-pill,
+    .history-detail .back-pill{
+      display:inline-flex; align-items:center; gap:8px;
+      height:42px; padding:10px 14px; border-radius:999px;
+      border:1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.02);
+      color:inherit; text-decoration:none; font-weight:600;
+      transition: background .12s, border-color .12s;
+    }
+    .history-page .back-pill .chev,
+    .history-detail .back-pill .chev{font-size:16px}
+    .history-page .back-pill:hover,
+    .history-detail .back-pill:hover{
+      background: rgba(255,255,255,0.05);
+      border-color: rgba(255,255,255,0.22);
+    }
+  </style>
 
   <table class="table">
     <thead>
       <tr>
+        <th>ลบ</th>
         <th>ID</th>
         <th>Time</th>
         <th>Model</th>
         <th>Prediction</th>
         <th>Confidence</th>
+        <th>รายละเอียด</th>
       </tr>
     </thead>
     <tbody>
       {% for r in rows %}
         {# ✅ แสดงเฉพาะ v2 เท่านั้น #}
         {% if 'v2' in ((r.model_version or '')|lower) %}
-        <tr>
-          <td>{{ r.id }}</td>
-          <td>{{ r.created_at }}</td>
-          <td><span class="muted">{{ r.model_version or "-" }}</span></td>
-          <td><b>{{ r.predicted_label }}</b></td>
-          <td>{{ "%.2f"|format((r.confidence or 0) * 100) }}%</td>
-        </tr>
+          <tr>
+            <td class="nowrap">
+              <form method="post" action="/history/{{ r.id }}/delete" onsubmit="return confirm('ต้องการลบประวัติ ID {{ r.id }} ใช่หรือไม่?');">
+                <button type="submit" class="delete-btn" aria-label="ลบ ID {{ r.id }}">🗑</button>
+              </form>
+            </td>
+            <td>
+              <span class="plain-text">{{ r.id }}</span>
+            </td>
+            <td>
+              <span class="plain-text">{{ r.created_at }}</span>
+            </td>
+            <td>
+              <span class="muted plain-text">{{ r.model_version or "-" }}</span>
+            </td>
+            <td>
+              <b class="plain-text">{{ r.predicted_label }}</b>
+            </td>
+            <td>
+              {# CHANGED: Prefer stored DB confidence (0..100). Fallback to topk safely (0..1 or 0..100). #}
+              {% set conf = r.confidence if (r.confidence is defined) else none %}
+              {% if conf is none %}
+                {% if r.topk %}
+                  {% set tj = r.topk %}
+                  {% if tj and tj[0] is defined %}
+                    {% set p = tj[0].prob or 0 %}
+                    {% if p > 1 %}
+                      {% set conf = p %}
+                    {% else %}
+                      {% set conf = (p * 100) %}
+                    {% endif %}
+                  {% else %}
+                    {% set conf = 0 %}
+                  {% endif %}
+                {% else %}
+                  {% set conf = 0 %}
+                {% endif %}
+              {% endif %}
+              {{ "%.2f"|format(conf or 0) }}%
+            </td>
+            <td class="nowrap">
+              <a class="historyDetailLink" href="/history/{{ r.id }}{% if lang %}?lang={{ lang }}{% endif %}" aria-label="ดูรายละเอียดประวัติ ID {{ r.id }}">ดูรายละเอียด <span class="chev">›</span></a>
+            </td>
+          </tr>
         {% endif %}
       {% endfor %}
     </tbody>
   </table>
 </div>
+
+{% if detail is defined %}
+  <div class="card history-detail" style="margin-top:16px;">
+    <a class="back-pill" href="/history{% if lang %}?lang={{ lang }}{% endif %}" aria-label="ย้อนกลับไปหน้าประวัติ">
+      <span class="chev">←</span>
+      ย้อนกลับ
+    </a>
+
+    <h3 style="margin-top:12px;">รายละเอียด — ID {{ detail.id }}</h3>
+    <div class="muted">Created: {{ detail.created_at }} • Model: {{ detail.model_version }}</div>
+    <div class="divider"></div>
+    <h4>ข้อความรายละเอียดงาน</h4>
+    <div class="callout">
+      {{ detail.job_detail_text or "(empty)" }}
+    </div>
+    <div class="divider"></div>
+    <h4>Answers</h4>
+    <table class="table">
+      <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+      <tbody>
+        {% for a in detail.answers %}
+          <tr>
+            <td>{{ a.display_question or a.question_text or a.question_key }}</td>
+            <td>{{ a.formatted_answer or a.answer_value }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
 
 {% endblock %}

@@ -186,7 +186,8 @@ function collectForm(){
     skill_density: num($("skill_density")?.value ?? 0),
 
     complexity: getVal("complexity"),
-    jd_text: ($("jd_text")?.value ?? "").trim(),
+    job_detail_text: ($("job_detail_text")?.value ?? "").trim(),
+    // CHANGED: selected_track removed from payload (frontend no longer sends it)
   };
 
   return payload;
@@ -268,12 +269,18 @@ function renderResult(r){
 
       ${probChartHtml}
 
-      <div class="muted tiny">
-        เวอร์ชันโมเดล: <b>${escapeHtml(r.model_version ?? "-")}</b>
-        &nbsp;•&nbsp; รหัสบันทึก: <b>${escapeHtml(r.saved_id ?? "-")}</b>
-      </div>
+        <div class="muted tiny">
+          เวอร์ชันโมเดล: <b>${escapeHtml(r.model_version ?? "-")}</b>
+        </div>
     </div>
   `;
+
+    // Keep saved_id available internally (hidden field + data attribute), but do NOT display it
+    try{
+      out.dataset.savedId = String(r.saved_id ?? "");
+      const hid = $("last_saved_id");
+      if(hid) hid.value = String(r.saved_id ?? "");
+    }catch(e){}
 }
 
 /* ---------- Compare Result (ROBUST) ---------- */
@@ -513,7 +520,7 @@ function renderCompareResults(data){
     `;
 
     return `
-      <div class="empty">
+      <div class="empty" data-saved-id="${escapeHtml(r.saved_id ?? "")}">
         <div class="muted tiny" style="margin-bottom:8px;">
           โมเดล ${idx+1}: <b>${escapeHtml(tag)}</b>
           <span class="muted tiny">• ${escapeHtml(r.model_version ?? "-")}</span>
@@ -534,9 +541,6 @@ function renderCompareResults(data){
 
         ${probChartHtml}
 
-        <div class="muted tiny" style="margin-top:10px;">
-          รหัสบันทึก: <b>${escapeHtml(r.saved_id ?? "-")}</b>
-        </div>
       </div>
     `;
   }).join("");
@@ -597,7 +601,7 @@ async function onPredict(){
   updateDerived();
 
   // ✅ ถ้าผู้ใช้ไม่ได้กรอก jd_text ให้ช่วยเติม keyword เพื่อให้โมเดล v2.0 ใช้ text ได้
-  const jdEl = $("jd_text");
+  const jdEl = $("job_detail_text");
   if(jdEl && !String(jdEl.value || "").trim()){
     const suggested = suggestJdTextFromInputs();
     if(suggested){
@@ -607,6 +611,10 @@ async function onPredict(){
   }
   setLoading(true);
   const payload = collectForm();
+  // DEBUG: show selected_track and job_detail_text length to help trace boost/gating issues
+  try{
+    console.debug("[APP DEBUG] payload.selected_track=", payload.selected_track, "job_detail_text_len=", (payload.job_detail_text||"").length, "answers_fields=", Object.keys(payload).length);
+  }catch(e){ }
   const {ok, data} = await postJSON("/predict", payload);
   setLoading(false);
 
@@ -651,7 +659,7 @@ function resetForm(){
     if($(k + "_num")) $(k + "_num").value = "0";
   });
 
-  if($("jd_text")) $("jd_text").value = "";
+  if($("job_detail_text")) $("job_detail_text").value = "";
   updateDerived();
   renderResult(null);
   toast("รีเซ็ตเรียบร้อย");
@@ -747,7 +755,7 @@ function fillExample(kind){
     if($(k + "_num") && s[k] !== undefined) $(k + "_num").value = String(s[k]);
   });
 
-  if($("jd_text")) $("jd_text").value = s.jd_text ?? "";
+  if($("job_detail_text")) $("job_detail_text").value = s.jd_text ?? "";
 
   updateDerived();
   const kindTh = ({software:"ซอฟต์แวร์",data:"ข้อมูล",design:"ดีไซน์",sales:"ฝ่ายขาย",marketing:"การตลาด",ops:"ปฏิบัติการ"})[kind] || kind;
